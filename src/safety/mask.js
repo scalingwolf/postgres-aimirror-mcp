@@ -58,6 +58,8 @@ export function maskText(text) {
       const d = m.replace(/\D/g, '');
       return verhoeffValid(d) ? `XXXX XXXX ${last4(d)}` : m;
     })
+    // US SSN: dashed form only, excluding area numbers that are never issued (000, 666 and 900-999).
+    .replace(/(?<![\w.-])(?!000|666|9\d\d)\d{3}-\d{2}-\d{4}(?![\w-]|\.\d)/g, '[SSN hidden]')
     // PAN: the fourth letter is the holder type. A GSTIN contains a PAN.
     .replace(/(?<![A-Z0-9])(\d{2})?[A-Z]{3}[ABCFGHJLPT][A-Z]\d{4}[A-Z](?:[1-9A-Z]Z[0-9A-Z])?(?![A-Z0-9])/gi,
       (m) => (m.length === 15 ? '[GSTIN hidden]' : m.length === 10 ? '[PAN hidden]' : m))
