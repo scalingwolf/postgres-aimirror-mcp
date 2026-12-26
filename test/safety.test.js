@@ -62,6 +62,7 @@ test('mask: hides personal identifiers', () => {
     '2341 2341 2346': 'XXXX XXXX 2346',
     '234123412346': 'XXXX XXXX 2346',
     '4111-1111-1111-1111': '[card hidden, ends 1111]',
+    '234-56-7890': '[SSN hidden]',
     ABCPK1234F: '[PAN hidden]',
     '33ABCPK1234F1Z5': '[GSTIN hidden]',
     '+91 98765 43210': '[phone hidden]',
@@ -71,6 +72,19 @@ test('mask: hides personal identifiers', () => {
     assert.equal(maskText(input), expected);
     assert.equal(maskText(JSON.stringify({ v: input })), JSON.stringify({ v: expected }));
   }
+});
+
+test('mask: leaves never-issued US SSN ranges and ordinary numbers alone', () => {
+  const unchanged = [
+    '000-12-3456',
+    '666-12-3456',
+    '900-12-3456',
+    '234567890',
+    '2026-12-26',
+    '555-123-4567',
+    'ORD-123456',
+  ];
+  for (const input of unchanged) assert.equal(maskText(input), input);
 });
 
 test('mask: hides API keys and tokens', () => {
