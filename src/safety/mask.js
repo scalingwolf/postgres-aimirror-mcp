@@ -48,6 +48,10 @@ export function maskText(text) {
     .replace(/(?<![\w-])(?:sk|rk)_live_[A-Za-z0-9]{16,}(?![\w-])/g, '[secret hidden]')
     // The look-behind starts each word once: without it, one very long word takes many seconds.
     .replace(/(?<![\w.%+-])[\w.%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g, '[email hidden]')
+    // US Social Security numbers: dashed form only, so an undashed nine-digit
+    // number is left alone. The area is never 000, 666 or 900-999, the group
+    // never 00 and the serial never 0000.
+    .replace(/(?<![\w.-])(?!(?:000|666|9\d\d)-)\d{3}-(?!00)\d{2}-(?!0000)\d{4}(?![\w-]|\.\d)/g, '[SSN hidden]')
     // Payment cards: 13-19 digits that pass the Luhn check.
     .replace(/(?<![\w.-])\d(?:[ -]?\d){12,18}(?![\w-]|\.\d)/g, (m) => {
       const d = m.replace(/\D/g, '');
