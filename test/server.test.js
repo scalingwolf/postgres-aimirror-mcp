@@ -97,6 +97,21 @@ test('read-only mode can read', async () => {
   assert.ok(!(await ro.call('describe_table', { schema: 'mcp_test', table: 'items' })).isError);
 });
 
+test('query keeps non-finite floats and infinite timestamps distinct from SQL NULL', async () => {
+  const r = await ro.call('query', {
+    sql: `SELECT 'NaN'::float8 AS nan, 'Infinity'::float8 AS pos, '-Infinity'::float8 AS neg,
+                 'infinity'::timestamp AS future, '-infinity'::timestamp AS past,
+                 1.25::float8 AS finite, NULL::float8 AS missing, ARRAY['NaN'::float8, NULL, 0] AS samples`,
+  });
+  assert.ok(!r.isError, r.content[0].text);
+  assert.deepEqual(JSON.parse(r.content[0].text).rows, [
+    {
+      nan: 'NaN', pos: 'Infinity', neg: '-Infinity', future: 'Infinity', past: '-Infinity',
+      finite: 1.25, missing: null, samples: ['NaN', null, 0],
+    },
+  ]);
+});
+
 test('read-only mode blocks writes, including escape attempts', async () => {
   for (const sql of [
     "INSERT INTO mcp_test.items (name) VALUES ('x')",
