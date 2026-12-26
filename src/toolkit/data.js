@@ -17,7 +17,7 @@ const kindOf = (value) => {
   const masked = maskText(value);
   if (masked === String(value)) return undefined;
   if (/XXXX XXXX/.test(masked)) return 'Aadhaar';
-  return masked.match(/\[(email|card|SSN|PAN|GSTIN|phone|secret|private key) hidden/)?.[1];
+  return masked.match(/\[(email|card|SSN|SIN|PAN|GSTIN|phone|secret|private key) hidden/)?.[1];
 };
 
 export async function likelyRelationships(schema) {
