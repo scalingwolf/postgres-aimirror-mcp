@@ -74,12 +74,36 @@ test('mask: hides personal identifiers', () => {
   }
 });
 
+test('mask: hides dashed US Social Security numbers at the issued-range seams', () => {
+  const cases = {
+    '001-01-0001': '[SSN hidden]',
+    '665-01-0001': '[SSN hidden]',
+    '667-01-0001': '[SSN hidden]',
+    '899-01-0001': '[SSN hidden]',
+    'SSN 234-56-7890.': 'SSN [SSN hidden].',
+    '{"ssn":"234-56-7890","other":"001-01-0001"}':
+      '{"ssn":"[SSN hidden]","other":"[SSN hidden]"}',
+    // The 666 area is never an SSN, so the phone pattern still applies.
+    '+666-12-3456': '[phone hidden]',
+    '4111-1111-1111-1111': '[card hidden, ends 1111]',
+  };
+  for (const [input, expected] of Object.entries(cases)) {
+    assert.equal(maskText(input), expected, input);
+  }
+});
+
 test('mask: leaves never-issued US SSN ranges and ordinary numbers alone', () => {
   const unchanged = [
     '000-12-3456',
     '666-12-3456',
     '900-12-3456',
+    '999-12-3456',
+    '234-00-7890',
+    '234-56-0000',
     '234567890',
+    'ORD-234-56-7890',
+    '234-56-7890-01',
+    '234-56-7890.5',
     '2026-12-26',
     '555-123-4567',
     'ORD-123456',
