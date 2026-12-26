@@ -57,7 +57,8 @@ export function register(mcp, db) {
       try {
         const whereClause = where ? `WHERE ${where}` : '';
         const orderClause = order_by ? `ORDER BY ${order_by}` : '';
-        const sql = `SELECT * FROM ${quoteIdent(schema)}.${quoteIdent(table)} ${whereClause} ${orderClause} LIMIT ${Math.min(limit, 1000)};`;
+        // The line breaks end a comment (--) in where or order_by. Otherwise it would hide the LIMIT.
+        const sql = `SELECT * FROM ${quoteIdent(schema)}.${quoteIdent(table)} ${whereClause}\n${orderClause}\nLIMIT ${Math.min(limit, 1000)};`;
         await checkCost(sql);
         const r = await db.query(sql);
         return ok({ rows: r.rows, rowCount: r.rowCount });

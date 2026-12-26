@@ -141,6 +141,24 @@ test('read-write mode can write', async () => {
   assert.equal(await count(), 3);
 });
 
+const sampleNames = async (args) => {
+  const r = await ro.call('sample_rows', { schema: 'mcp_test', table: 'items', limit: 1, ...args });
+  assert.ok(!r.isError, r.content[0].text);
+  return JSON.parse(r.content[0].text).rows.map((row) => row.name);
+};
+
+test('sample_rows keeps its limit and order when where ends in a comment', async () => {
+  assert.equal((await sampleNames({ where: 'id > 0 --' })).length, 1);
+  assert.deepEqual(await sampleNames({ where: 'id > 0 -- all', order_by: "name = 'b' DESC" }), ['b']);
+
+  const counted = await ro.call('row_count', { schema: 'mcp_test', table: 'items', where: 'id > 0 --' });
+  assert.equal(Number(JSON.parse(counted.content[0].text).count), await count());
+});
+
+test('sample_rows keeps its limit when order_by ends in a comment', async () => {
+  assert.deepEqual(await sampleNames({ order_by: 'id --' }), ['a']);
+});
+
 // PostgreSQL itself lets EXPLAIN ANALYZE create a table in a read-only transaction, so the rollback has to undo it.
 test('explain with analyze leaves nothing behind in read-only mode', async () => {
   await ro.call('explain', { sql: 'CREATE TABLE mcp_test.left_behind AS SELECT 1 AS one', analyze: true });
