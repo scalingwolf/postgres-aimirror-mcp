@@ -86,14 +86,15 @@ export function maskText(text) {
       const d = m.replace(/\D/g, '');
       return verhoeffValid(d) ? `XXXX XXXX ${last4(d)}` : m;
     })
-    // Canadian SIN: three groups of three, dashes or spaces, Luhn check
-    // digit. Ungrouped nine digits and wrong check digits are left alone.
-    // 0- and 8-series are masked too: CRA tax and business numbers.
-    .replace(SIN, (m) => (luhnValid(m.replace(/\D/g, '')) ? '[SIN hidden]' : m))
     // PAN: the fourth letter is the holder type. A GSTIN contains a PAN.
     .replace(PAN,
       (m) => (m.length === 15 ? '[GSTIN hidden]' : m.length === 10 ? '[PAN hidden]' : m))
     // Phone: international numbers, and 10-digit Indian mobiles.
     .replace(PHONE, '[phone hidden]')
+    // Canadian SIN: three groups of three, dashes or spaces, Luhn check
+    // digit. Ungrouped nine digits and wrong check digits are left alone.
+    // 0- and 8-series are masked too: CRA tax and business numbers. After PHONE, so an international
+    // number ending in a SIN-shaped group is masked whole as a phone.
+    .replace(SIN, (m) => (luhnValid(m.replace(/\D/g, '')) ? '[SIN hidden]' : m))
     .replace(INDIAN_MOBILE, '[phone hidden]');
 }
