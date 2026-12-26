@@ -144,6 +144,32 @@ test('mask: leaves wrong-check-digit SINs and ordinary numbers alone', () => {
   for (const input of unchanged) assert.equal(maskText(input), input);
 });
 
+test('mask: a phone ending in a SIN-shaped group stays whole', () => {
+  const cases = {
+    // The trailing 123 456 782 passes the SIN check digit, so only the
+    // rule order keeps these labelled as phones.
+    '+49 30 123 456 782': '[phone hidden]',
+    '+49-30-123-456-782': '[phone hidden]',
+    '+1 123 456 782': '[phone hidden]',
+    '+123 456 782': '[phone hidden]', // shortest phone: nine digits
+    '+123456 123 456 782': '[phone hidden]', // longest: fifteen
+    'call +49 30 123 456 782.': 'call [phone hidden].',
+    '{"phone":"+49 30 123 456 782"}': '{"phone":"[phone hidden]"}',
+    // The same group on its own is still a SIN, in either order.
+    '123 456 782': '[SIN hidden]',
+    '123-456-782': '[SIN hidden]',
+    'SIN 123 456 782, call +49 30 123 456 782':
+      'SIN [SIN hidden], call [phone hidden]',
+    'call +49 30 123 456 782, SIN 123-456-782':
+      'call [phone hidden], SIN [SIN hidden]',
+  };
+  for (const [input, expected] of Object.entries(cases)) {
+    assert.equal(maskText(input), expected, input);
+  }
+  // Eight digits is too short for a phone, and not a SIN either.
+  assert.equal(maskText('+123 456 78'), '+123 456 78');
+});
+
 test('mask: hides values that start on a new line inside a JSON result', () => {
   const values = ['ann@example.com', 'bob@example.com', '+91 98765 43210', '9876543210', '4111 1111 1111 1111', '2341 2341 2346', '234-56-7890', '123-456-782',
     'ABCPK1234F', '33ABCPK1234F1Z5', `sk_live_${'a1'.repeat(10)}`, `ghp_${'a1'.repeat(18)}`, `eyJ${'a1'.repeat(6)}.${'b2'.repeat(6)}.${'c3'.repeat(6)}`];
