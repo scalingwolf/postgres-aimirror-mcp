@@ -149,14 +149,14 @@ export function register(mcp, db, pool) {
 
   mcp.tool(
     'upsert_row',
-    'INSERT … ON CONFLICT (cols) DO UPDATE. Pass on_conflict as a comma-separated column list or a constraint name (use on_conflict_constraint).',
+    'INSERT … ON CONFLICT (cols) DO UPDATE, or DO NOTHING with an empty update_columns. Pass on_conflict as a comma-separated column list or a constraint name (use on_conflict_constraint).',
     {
       schema: z.string(),
       table: z.string(),
       values: z.record(z.string(), z.any()),
       on_conflict: z.string().optional().describe('Comma-separated conflict columns (e.g. "workspace_id,key").'),
       on_conflict_constraint: z.string().optional().describe('Constraint name. Mutually exclusive with on_conflict.'),
-      update_columns: z.array(z.string()).optional().describe('Columns to update on conflict. Defaults to all columns in values (EXCLUDED.col).'),
+      update_columns: z.array(z.string()).optional().describe('Columns to update on conflict. Defaults to all columns in values (EXCLUDED.col). An empty list adds a new row but leaves an existing one unchanged (DO NOTHING).'),
       returning: z.string().optional().default('*'),
     },
     async ({ schema, table, values, on_conflict, on_conflict_constraint, update_columns, returning }) => {
@@ -174,12 +174,13 @@ export function register(mcp, db, pool) {
         }
 
         const updateCols = (update_columns || Object.keys(values)).map((c) => `${quoteIdent(c)} = EXCLUDED.${quoteIdent(c)}`).join(', ');
+        const action = updateCols ? `DO UPDATE SET ${updateCols}` : 'DO NOTHING';
         const ret = returning ? `RETURNING ${returning}` : '';
 
         const sql = `
           INSERT INTO ${quoteIdent(schema)}.${quoteIdent(table)} (${columns})
           VALUES (${placeholders})
-          ON CONFLICT ${conflictTarget} DO UPDATE SET ${updateCols}
+          ON CONFLICT ${conflictTarget} ${action}
           ${ret};
         `;
         const r = await db.query(sql, params);

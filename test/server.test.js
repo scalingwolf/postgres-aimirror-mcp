@@ -141,6 +141,24 @@ test('read-write mode can write', async () => {
   assert.equal(await count(), 3);
 });
 
+test('upsert_row with an empty update_columns adds a new row and leaves an existing one alone', async () => {
+  await admin.query('CREATE TABLE mcp_test.settings (key text PRIMARY KEY, value text)');
+  const upsert = async (value, extra) => {
+    const r = await rw.call('upsert_row', { schema: 'mcp_test', table: 'settings', values: { key: 'theme', value }, on_conflict: 'key', ...extra });
+    assert.ok(!r.isError, r.content[0].text);
+    return JSON.parse(r.content[0].text);
+  };
+  const stored = async () => (await admin.query('SELECT key, value FROM mcp_test.settings')).rows;
+
+  assert.deepEqual(await upsert('dark', { update_columns: [] }), { rowCount: 1, rows: [{ key: 'theme', value: 'dark' }] });
+  assert.deepEqual(await upsert('light', { update_columns: [] }), { rowCount: 0, rows: [] });
+  assert.deepEqual(await stored(), [{ key: 'theme', value: 'dark' }]);
+
+  // Without the list, every column is still updated.
+  assert.equal((await upsert('light')).rowCount, 1);
+  assert.deepEqual(await stored(), [{ key: 'theme', value: 'light' }]);
+});
+
 // PostgreSQL itself lets EXPLAIN ANALYZE create a table in a read-only transaction, so the rollback has to undo it.
 test('explain with analyze leaves nothing behind in read-only mode', async () => {
   await ro.call('explain', { sql: 'CREATE TABLE mcp_test.left_behind AS SELECT 1 AS one', analyze: true });
