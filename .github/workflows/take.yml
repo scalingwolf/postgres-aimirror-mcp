@@ -1,0 +1,58 @@
+name: Take a task
+
+# Someone comments /take on a free "good first issue", and it is assigned to them.
+on:
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  take:
+    if: >-
+      !github.event.issue.pull_request && github.event.comment.user.type == 'User'
+      && startsWith(github.event.comment.body, '/take')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    concurrency: take-${{ github.event.issue.number }}
+    steps:
+      - name: Assign the task
+        # Anyone can write a comment, so its text only comes in as a variable, never as part of the script.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+          LOGIN: ${{ github.event.comment.user.login }}
+          BODY: ${{ github.event.comment.body }}
+          MAX_TASKS: 2
+        run: |
+          set -euo pipefail
+          [[ "$BODY" =~ ^/take([[:space:]]|$) ]] || exit 0
+          say() { gh api "repos/$REPO/issues/$ISSUE/comments" -f body="$1" --silent; }
+
+          issue=$(gh api "repos/$REPO/issues/$ISSUE")
+          is() { jq -e --arg login "$LOGIN" "$1" <<<"$issue" >/dev/null; }
+
+          if is '.state != "open"'; then
+            say "@$LOGIN, this task is already closed. There are more in #155."; exit 0
+          fi
+          if is 'any(.assignees[]; .login == $login)'; then
+            say "@$LOGIN, this task is already yours."; exit 0
+          fi
+          if is '.assignees | length > 0'; then
+            say "@$LOGIN, somebody is already working on this task. There are more in #155."; exit 0
+          fi
+          if is 'any(.labels[]; .name == "good first issue") | not'; then
+            say "@$LOGIN, \`/take\` only works on tasks labelled \"good first issue\". Tell us here what you'd like to do, and we'll answer."; exit 0
+          fi
+          tasks=$(gh api "repos/$REPO/issues?state=open&assignee=$LOGIN&per_page=100" --jq '[.[] | select(.pull_request | not)] | length')
+          if (( tasks >= MAX_TASKS )); then
+            say "@$LOGIN, you already have $tasks open tasks. Please finish one first, so there is something left for others."; exit 0
+          fi
+
+          # GitHub gives no error when it cannot assign somebody, so look at the answer.
+          issue=$(gh api "repos/$REPO/issues/$ISSUE/assignees" -f "assignees[]=$LOGIN")
+          is 'any(.assignees[]; .login == $login)' || { echo "GitHub did not assign $LOGIN"; exit 1; }
+          say "It's yours, @$LOGIN! [CONTRIBUTING.md](https://github.com/$REPO/blob/main/CONTRIBUTING.md) says how to start. Questions are welcome here. If you can't continue, please say so, so somebody else can take it."
