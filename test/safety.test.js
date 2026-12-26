@@ -111,6 +111,21 @@ test('mask: leaves never-issued US SSN ranges and ordinary numbers alone', () =>
   for (const input of unchanged) assert.equal(maskText(input), input);
 });
 
+test('mask: hides values that start on a new line inside a JSON result', () => {
+  const values = ['ann@example.com', 'bob@example.com', '+91 98765 43210', '9876543210', '4111 1111 1111 1111', '2341 2341 2346', '234-56-7890',
+    'ABCPK1234F', '33ABCPK1234F1Z5', `sk_live_${'a1'.repeat(10)}`, `ghp_${'a1'.repeat(18)}`, `eyJ${'a1'.repeat(6)}.${'b2'.repeat(6)}.${'c3'.repeat(6)}`];
+  for (const value of values) {
+    const hidden = maskText(value);
+    assert.notEqual(hidden, value);
+    for (const before of ['\n', '\r\n', '\t', '\f', '\b', '\v', 'a note\n', '\n\n', '\\', '\\\n']) {
+      const json = maskText(JSON.stringify({ note: `${before}${value}\nbye` }));
+      assert.equal(JSON.parse(json).note, `${before}${hidden}\nbye`, json);
+    }
+  }
+  const order = JSON.stringify({ note: 'first\nORD-123456\n2026-12-26\nname@' });
+  assert.equal(maskText(order), order);
+});
+
 test('mask: hides API keys and tokens', () => {
   const pem = [
     '-----BEGIN PRIVATE KEY-----',
