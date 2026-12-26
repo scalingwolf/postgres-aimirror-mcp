@@ -111,8 +111,41 @@ test('mask: leaves never-issued US SSN ranges and ordinary numbers alone', () =>
   for (const input of unchanged) assert.equal(maskText(input), input);
 });
 
+test('mask: hides Canadian Social Insurance numbers with a valid check digit', () => {
+  const cases = {
+    '123-456-782': '[SIN hidden]',
+    '123 456 782': '[SIN hidden]',
+    '987-654-324': '[SIN hidden]',
+    '012-345-674': '[SIN hidden]',
+    '812-345-676': '[SIN hidden]',
+    'SIN 123-456-782.': 'SIN [SIN hidden].',
+    '{"sin":"123-456-782","other":"123 456 782"}':
+      '{"sin":"[SIN hidden]","other":"[SIN hidden]"}',
+    '123-456-782 and 987-654-324': '[SIN hidden] and [SIN hidden]',
+  };
+  for (const [input, expected] of Object.entries(cases)) {
+    assert.equal(maskText(input), expected, input);
+  }
+});
+
+test('mask: leaves wrong-check-digit SINs and ordinary numbers alone', () => {
+  const unchanged = [
+    '123-456-789',
+    '123 456 789',
+    '123456782',
+    '123-456 782',
+    'ORD-123-456-782',
+    '123-456-782-01',
+    '123-456-782.5',
+    '123-456-7823',
+    '2026-12-26',
+    '12345678',
+  ];
+  for (const input of unchanged) assert.equal(maskText(input), input);
+});
+
 test('mask: hides values that start on a new line inside a JSON result', () => {
-  const values = ['ann@example.com', 'bob@example.com', '+91 98765 43210', '9876543210', '4111 1111 1111 1111', '2341 2341 2346', '234-56-7890',
+  const values = ['ann@example.com', 'bob@example.com', '+91 98765 43210', '9876543210', '4111 1111 1111 1111', '2341 2341 2346', '234-56-7890', '123-456-782',
     'ABCPK1234F', '33ABCPK1234F1Z5', `sk_live_${'a1'.repeat(10)}`, `ghp_${'a1'.repeat(18)}`, `eyJ${'a1'.repeat(6)}.${'b2'.repeat(6)}.${'c3'.repeat(6)}`];
   for (const value of values) {
     const hidden = maskText(value);
