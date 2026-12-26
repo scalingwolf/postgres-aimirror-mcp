@@ -56,6 +56,7 @@ const EMAIL = rule(EMAIL_START, String.raw`[\w.%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-
 const SSN = rule(START, String.raw`(?!(?:000|666|9\d\d)-)\d{3}-(?!00)\d{2}-(?!0000)\d{4}(?![\w-]|\.\d)`);
 const CARD = rule(START, String.raw`\d(?:[ -]?\d){12,18}(?![\w-]|\.\d)`);
 const AADHAAR = rule(START, String.raw`[2-9]\d{3}([ -]?)\d{4}\1\d{4}(?![\w-]|\.\d)`);
+const SIN = rule(START, String.raw`\d{3}([ -])\d{3}\1\d{3}(?![\w-]|\.\d)`);
 const PAN = rule(startsAfter('[A-Z0-9]'), String.raw`(\d{2})?[A-Z]{3}[ABCFGHJLPT][A-Z]\d{4}[A-Z](?:[1-9A-Z]Z[0-9A-Z])?(?![A-Z0-9])`, 'gi');
 const PHONE = rule(startsAfter(String.raw`[\w.+-]`), String.raw`\+\d(?:[ -]?\d){8,14}(?![\w-])`);
 const INDIAN_MOBILE = rule(START, String.raw`0?[6-9]\d{4}[ -]?\d{5}(?![\w-]|\.\d)`);
@@ -85,6 +86,10 @@ export function maskText(text) {
       const d = m.replace(/\D/g, '');
       return verhoeffValid(d) ? `XXXX XXXX ${last4(d)}` : m;
     })
+    // Canadian SIN: three groups of three, dashes or spaces, Luhn check
+    // digit. Ungrouped nine digits and wrong check digits are left alone.
+    // 0- and 8-series are masked too: CRA tax and business numbers.
+    .replace(SIN, (m) => (luhnValid(m.replace(/\D/g, '')) ? '[SIN hidden]' : m))
     // PAN: the fourth letter is the holder type. A GSTIN contains a PAN.
     .replace(PAN,
       (m) => (m.length === 15 ? '[GSTIN hidden]' : m.length === 10 ? '[PAN hidden]' : m))
