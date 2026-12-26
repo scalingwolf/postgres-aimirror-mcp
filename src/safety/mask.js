@@ -34,38 +34,61 @@ export function luhnValid(digits) {
 
 const last4 = (digits) => digits.slice(-4);
 
+// Results are JSON, where a new line inside a value is written as \n. The letter of
+// such an escape is not part of the word after it, so a match may start behind it.
+const LETTER = '(?:[nrtbf]|u00[01][0-9a-f])';
+const ESCAPE = String.raw`\\` + LETTER;
+const startsAfter = (word) => `(?:(?<!${word})|(?<=${ESCAPE}))`;
+const START = startsAfter(String.raw`[\w.-]`);
+const rule = (start, body, flags = 'g') => new RegExp(start + body, flags);
+
+// An email address may start with any letter, so the letter of an escape has to be told
+// apart from the first letter of the name: it stands behind an odd number of backslashes.
+const ODD = String.raw`(?<!\\)(?:\\\\)*\\`;
+const NAME = String.raw`[\w.%+-]`;
+// The look-behind starts each word once: without it, one very long word takes many seconds.
+const EMAIL_START = `(?:(?<!${NAME})(?!(?=[nrtbfu])(?<=${ODD})${LETTER})|(?<=${ODD}${LETTER}))`;
+
+const JWT = rule(START, String.raw`eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}(?![\w-]|\.\w)`);
+const GITHUB_TOKEN = rule(startsAfter(String.raw`[\w-]`), String.raw`(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,})(?![\w-])`);
+const LIVE_KEY = rule(startsAfter(String.raw`[\w-]`), String.raw`(?:sk|rk)_live_[A-Za-z0-9]{16,}(?![\w-])`);
+const EMAIL = rule(EMAIL_START, String.raw`[\w.%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}`);
+const SSN = rule(START, String.raw`(?!(?:000|666|9\d\d)-)\d{3}-(?!00)\d{2}-(?!0000)\d{4}(?![\w-]|\.\d)`);
+const CARD = rule(START, String.raw`\d(?:[ -]?\d){12,18}(?![\w-]|\.\d)`);
+const AADHAAR = rule(START, String.raw`[2-9]\d{3}([ -]?)\d{4}\1\d{4}(?![\w-]|\.\d)`);
+const PAN = rule(startsAfter('[A-Z0-9]'), String.raw`(\d{2})?[A-Z]{3}[ABCFGHJLPT][A-Z]\d{4}[A-Z](?:[1-9A-Z]Z[0-9A-Z])?(?![A-Z0-9])`, 'gi');
+const PHONE = rule(startsAfter(String.raw`[\w.+-]`), String.raw`\+\d(?:[ -]?\d){8,14}(?![\w-])`);
+const INDIAN_MOBILE = rule(START, String.raw`0?[6-9]\d{4}[ -]?\d{5}(?![\w-]|\.\d)`);
+
 export function maskText(text) {
   return String(text)
     // Secrets with a clear shape. These run first so a later, looser
     // pattern cannot partially rewrite (and thereby expose) one.
     .replace(/-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----(?:(?!-----BEGIN )[\s\S])*?-----END (?:[A-Z0-9 ]+ )?PRIVATE KEY-----/g,
       '[private key hidden]')
-    .replace(/(?<![\w.-])eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}(?![\w-]|\.\w)/g,
-      '[secret hidden]')
+    .replace(JWT, '[secret hidden]')
     .replace(/(?<![A-Z0-9])(?:AKIA|ASIA)[0-9A-Z]{16}(?![A-Z0-9])/g, '[secret hidden]')
-    .replace(/(?<![\w-])(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,})(?![\w-])/g,
-      '[secret hidden]')
-    .replace(/(?<![\w-])(?:sk|rk)_live_[A-Za-z0-9]{16,}(?![\w-])/g, '[secret hidden]')
-    // The look-behind starts each word once: without it, one very long word takes many seconds.
-    .replace(/(?<![\w.%+-])[\w.%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g, '[email hidden]')
+    .replace(GITHUB_TOKEN, '[secret hidden]')
+    .replace(LIVE_KEY, '[secret hidden]')
+    .replace(EMAIL, '[email hidden]')
     // US Social Security numbers: dashed form only, so an undashed nine-digit
     // number is left alone. The area is never 000, 666 or 900-999, the group
     // never 00 and the serial never 0000.
-    .replace(/(?<![\w.-])(?!(?:000|666|9\d\d)-)\d{3}-(?!00)\d{2}-(?!0000)\d{4}(?![\w-]|\.\d)/g, '[SSN hidden]')
+    .replace(SSN, '[SSN hidden]')
     // Payment cards: 13-19 digits that pass the Luhn check.
-    .replace(/(?<![\w.-])\d(?:[ -]?\d){12,18}(?![\w-]|\.\d)/g, (m) => {
+    .replace(CARD, (m) => {
       const d = m.replace(/\D/g, '');
       return luhnValid(d) ? `[card hidden, ends ${last4(d)}]` : m;
     })
     // Aadhaar: 12 digits, first is 2-9, Verhoeff check digit.
-    .replace(/(?<![\w.-])[2-9]\d{3}([ -]?)\d{4}\1\d{4}(?![\w-]|\.\d)/g, (m) => {
+    .replace(AADHAAR, (m) => {
       const d = m.replace(/\D/g, '');
       return verhoeffValid(d) ? `XXXX XXXX ${last4(d)}` : m;
     })
     // PAN: the fourth letter is the holder type. A GSTIN contains a PAN.
-    .replace(/(?<![A-Z0-9])(\d{2})?[A-Z]{3}[ABCFGHJLPT][A-Z]\d{4}[A-Z](?:[1-9A-Z]Z[0-9A-Z])?(?![A-Z0-9])/gi,
+    .replace(PAN,
       (m) => (m.length === 15 ? '[GSTIN hidden]' : m.length === 10 ? '[PAN hidden]' : m))
     // Phone: international numbers, and 10-digit Indian mobiles.
-    .replace(/(?<![\w.+-])\+\d(?:[ -]?\d){8,14}(?![\w-])/g, '[phone hidden]')
-    .replace(/(?<![\w.-])0?[6-9]\d{4}[ -]?\d{5}(?![\w-]|\.\d)/g, '[phone hidden]');
+    .replace(PHONE, '[phone hidden]')
+    .replace(INDIAN_MOBILE, '[phone hidden]');
 }

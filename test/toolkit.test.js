@@ -129,6 +129,16 @@ test('find_personal_data names columns without returning values', async () => {
   assert.doesNotMatch(r.text, /example\.com/);
 });
 
+test('find_personal_data recognises Social Security numbers by their form', async () => {
+  await admin.query("CREATE TABLE mcp_kit.staff (code text); INSERT INTO mcp_kit.staff SELECT '234-56-' || (1000 + g) FROM generate_series(1, 20) g; ANALYZE mcp_kit.staff");
+  try {
+    const { json } = await call('find_personal_data', { schema: 'mcp_kit' });
+    assert.deepEqual(json.columns.find((c) => c.table === 'staff')?.reason, ['SSN in 20 of 20 sampled values']);
+  } finally {
+    await admin.query('DROP TABLE mcp_kit.staff');
+  }
+});
+
 test('relationships finds undeclared links and broken references', async () => {
   const r = (await call('relationships', { schema: 'mcp_kit', diagram: true, check_missing: true })).json;
   const link = r.likely_but_not_declared.find((l) => l.table === 'orders');
