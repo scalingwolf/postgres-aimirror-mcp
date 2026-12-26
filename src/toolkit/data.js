@@ -3,6 +3,8 @@ import { maskText } from '../safety/mask.js';
 import { dataRows as rows, guarded, ident, ok, tableColumns } from './common.js';
 
 const SCAN_LIMIT = 100_000;
+// PostgreSQL groups oid with numbers, but object identifiers cannot be cast to numeric.
+const canAverage = (column) => column.category === 'N' && column.type !== 'oid';
 const FORMATS = {
   email: '^[^@[:space:]]+@[^@[:space:]]+\\.[A-Za-z]{2,}$',
   number: '^[+-]?[0-9]+(\\.[0-9]+)?$',
@@ -50,8 +52,8 @@ export function register(mcp) {
       columns.forEach((c, i) => {
         const col = ident(c.name);
         parts.push(`count(${col}) AS n${i}`, `count(DISTINCT ${col}::text) AS d${i}`);
-        if (c.category === 'N') parts.push(`min(${col})::text AS lo${i}`, `max(${col})::text AS hi${i}`, `avg(${col}::numeric) AS avg${i}`, `stddev_pop(${col}::numeric) AS sd${i}`);
-        if (c.category === 'D') parts.push(`min(${col})::text AS lo${i}`, `max(${col})::text AS hi${i}`);
+        if (canAverage(c)) parts.push(`avg(${col}::numeric) AS avg${i}`, `stddev_pop(${col}::numeric) AS sd${i}`);
+        if (c.category === 'N' || c.category === 'D') parts.push(`min(${col})::text AS lo${i}`, `max(${col})::text AS hi${i}`);
         if (c.category === 'S') {
           parts.push(`count(*) FILTER (WHERE btrim(${col}::text) = '') AS e${i}`);
           for (const [f, re] of Object.entries(FORMATS)) parts.push(`count(*) FILTER (WHERE ${col}::text ~ '${re}') AS f_${f}${i}`);
@@ -72,7 +74,7 @@ export function register(mcp) {
         if (total && !filled) issues.push(`${c.name} is always empty`);
         else if (total > 1 && out.distinct === 1 && filled === total) issues.push(`${c.name} has the same value in every row`);
         if (Number(s[`e${i}`] || 0) > 0) issues.push(`${c.name} contains ${s[`e${i}`]} blank strings`);
-        if (c.category === 'N' && !c.primary_key && Number(s[`sd${i}`]) > 0) {
+        if (canAverage(c) && !c.primary_key && Number(s[`sd${i}`]) > 0) {
           out.average = Number(Number(s[`avg${i}`]).toPrecision(6));
           const [{ n }] = await rows(`SELECT count(*) AS n FROM ${source} WHERE abs(${ident(c.name)}::numeric - $1::numeric) > 5 * $2::numeric`, [s[`avg${i}`], s[`sd${i}`]]);
           if (Number(n)) issues.push(`${c.name} has ${n} values more than 5 standard deviations from the average`);

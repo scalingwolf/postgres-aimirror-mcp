@@ -109,6 +109,23 @@ test('suggest_indexes skips a small table and keeps one without statistics', asy
   }
 });
 
+test('profile_table counts oid values without averaging them', async () => {
+  await admin.query(`CREATE TABLE mcp_kit.objects (object_id oid, size int);
+    INSERT INTO mcp_kit.objects VALUES (10, 1), (10, 2), (20, 3), (NULL, 4)`);
+  try {
+    const { json, text } = await call('profile_table', { schema: 'mcp_kit', table: 'objects' });
+    assert.ok(json, text);
+    const [id, size] = json.columns;
+    assert.equal(id.empty_percent, 25);
+    assert.equal(id.distinct, 2);
+    assert.deepEqual([id.min, id.max], ['10', '20']);
+    assert.ok(!('average' in id));
+    assert.equal(size.average, 2.5);
+  } finally {
+    await admin.query('DROP TABLE mcp_kit.objects');
+  }
+});
+
 test('profile_table finds the planted problems', async () => {
   const { json, text } = await call('profile_table', { schema: 'mcp_kit', table: 'customers' });
   assert.ok(json, text);
