@@ -1,6 +1,8 @@
 import { readOnlyQuery, readQuery } from '../db.js';
 
-export const ok = (data) => ({ content: [{ type: 'text', text: JSON.stringify(data) }] });
+// JSON.stringify would otherwise turn non-finite numbers into null, just like SQL NULL.
+const jsonValue = (_, value) => typeof value === 'number' && !Number.isFinite(value) ? String(value) : value;
+export const ok = (data) => ({ content: [{ type: 'text', text: JSON.stringify(data, jsonValue) }] });
 export const err = (message) => ({ isError: true, content: [{ type: 'text', text: message }] });
 export const ident = (name) => `"${String(name).replace(/"/g, '""')}"`;
 export const trimSql = (sql) => sql.trim().replace(/;\s*$/, '');
